@@ -186,7 +186,7 @@ async function init(){
 async function verify(no){
   try{const p=await api('verify',{no});C.predikat=C.predikat||'';
     $('#vres').innerHTML=`<div class="ok2"><span class="b ok">Sertifikat sah</span><h2 style="margin:10px 0 2px">${esc(p.Nama)}</h2><p class="s">${esc(p.Instansi)} - ${esc(p.Jurusan)}</p>
-    <p style="margin-top:12px">Divisi ${esc(p.Divisi)}<br>${fmt(p.Mulai)} s.d. ${fmt(p.Selesai)}<br>Predikat <b>${pred(+p.NilaiAkhir)}</b> (nilai ${esc(p.NilaiAkhir)})</p>
+    <p style="margin-top:12px">Divisi ${esc(p.Divisi)}<br>${fmt(p.Mulai)} s.d. ${fmt(p.Selesai)}<br>Predikat <b>${pred(+p.NilaiAkhir)}</b> (nilai ${esc(p.NilaiAkhir)})</p>${p.JudulTA?`<p style="margin-top:8px">Tugas akhir: <b>${esc(p.JudulTA)}</b></p>`:''}
     <p class="s" style="margin-top:12px">No. ${esc(p.NoSertifikat)} - terbit ${fmt(p.TglSertifikat)}</p></div>`}
   catch(x){$('#vres').innerHTML=`<div class="panel"><span class="b off">Tidak valid</span><p style="margin-top:10px">${esc(x.message)}</p></div>`}}
 
@@ -209,10 +209,18 @@ async function go(v){
   try{[D.P,D.L,D.A,D.PJ]=await Promise.all([api('peserta'),api('logbook'),api('absensi'),staff()?api('pengajuan'):[]]);
     if(v==='users')D.U=await api('users');
     $('#main').innerHTML=VIEWS[v]();
-    if(v==='cert'&&D.P[0]&&D.P[0].Status==='Selesai'){const d=await mkCert(D.P[0]);$('#pvf').src=d.output('bloburl');if(!sessionStorage.getItem('dl')){sessionStorage.setItem('dl','1');d.save(certName(D.P[0]))}}
+    if(v==='cert'&&D.P[0]&&D.P[0].Status==='Selesai'){const d=await mkCert(D.P[0]);$('#pvf').src=d.output('bloburl');if((D.P[0].JudulTA||!C.certJudul)&&!sessionStorage.getItem('dl')){sessionStorage.setItem('dl','1');d.save(certName(D.P[0]))}}
   }catch(x){$('#main').innerHTML=`<p class="empty">${esc(x.message)}</p>`}}
 
 const head=(t,s)=>`<h1 class="t">${t}</h1><p class="lead">${s}</p>`;
+/* judul tugas akhir: diisi peserta, terkunci setelah sertifikat terbit */
+function judulPanel(p){
+  if(p.Status==='Selesai'&&p.JudulTA)return `<div class="panel"><h3>Judul tugas akhir</h3><p>${esc(p.JudulTA)}</p><p class="s">Sudah terkunci. Hubungi admin jika ada yang perlu diperbaiki.</p></div>`;
+  return `<div class="panel"><h3>Judul tugas akhir</h3><p class="hint">Akan tercetak di sertifikat. Periksa ejaan dan huruf besar kecilnya.${p.Status==='Selesai'?' Setelah disimpan, judul tidak bisa diubah sendiri.':''}</p>
+  <form onsubmit="saveJudul(event)"><label>Judul<textarea name="judul" rows="2" maxlength="200" required>${esc(p.JudulTA)}</textarea></label><button class="btn">Simpan judul</button></form></div>`}
+async function saveJudul(e){e.preventDefault();const j=e.target.judul.value.trim();
+  if(D.P[0].Status==='Selesai'&&!confirm('Simpan judul ini? Setelah disimpan tidak bisa diubah sendiri.\n\n'+j))return;
+  try{await api('saveJudul',{judul:j});toast('Judul tersimpan');go(V)}catch(x){toast(x.message)}}
 const stat=(n,l,c='')=>`<div class="stat ${c}"><b>${n}</b><span>${l}</span></div>`;
 const xb=k=>`<button class="btn ghost sm" onclick="xl('${k}')">Unduh Excel</button>`;
 const lamp=id=>id?`<a class="clr" style="color:var(--teal)" onclick="viewF('${id}')">Lihat lampiran</a>`:'';
@@ -230,7 +238,7 @@ dash(){
   return head('Dashboard',`Selamat datang, ${esc(p.Nama)}.`)+
   (D.L.some(l=>l.Status==='Revisi')?`<div class="banner"><div><b>${D.L.filter(l=>l.Status==='Revisi').length} logbook perlu diperbaiki.</b><br>Pembimbing meninggalkan catatan revisi.</div><button class="btn amber" onclick="go('log')">Buka logbook</button></div>`:'')+(p.Status==='Selesai'?`<div class="banner"><div><b>Selamat, magang Anda dinyatakan selesai.</b><br>Sertifikat sudah tersedia.</div><button class="btn amber" onclick="go('cert')">Buka sertifikat</button></div>`:'')+
   `<div class="grid">${stat(pct(p)+'%','Progres magang','hi')}${stat(D.A.length,'Hari hadir')}${stat(ok+'/'+D.L.length,'Logbook disetujui')}${stat(badge(p.Status),'Status')}</div>
-  <div class="panel"><h3>Program Anda</h3><div class="two" style="margin-top:10px"><p><span class="s">Divisi</span>${esc(p.Divisi)}</p><p><span class="s">Pembimbing</span>${esc(p.Pembimbing)}</p><p><span class="s">Mulai</span>${fmt(p.Mulai)}</p><p><span class="s">Selesai</span>${fmt(p.Selesai)}</p></div></div>`},
+  <div class="panel"><h3>Program Anda</h3><div class="two" style="margin-top:10px"><p><span class="s">Divisi</span>${esc(p.Divisi)}</p><p><span class="s">Pembimbing</span>${esc(p.Pembimbing)}</p><p><span class="s">Mulai</span>${fmt(p.Mulai)}</p><p><span class="s">Selesai</span>${fmt(p.Selesai)}</p></div></div>`+judulPanel(p)},
 
 pj(){
   const st={Diajukan:'Aktif','Menunggu Pembimbing':'Menunggu',Diterima:'ok',Ditolak:'off'},ord={Diajukan:0,'Menunggu Pembimbing':1,Diterima:2,Ditolak:3};
@@ -276,8 +284,8 @@ log(){
 
 cert(){
   const p=D.P[0];
-  if(p.Status!=='Selesai')return head('Sertifikat','Sertifikat terbit otomatis setelah magang dinyatakan selesai.')+`<div class="panel empty">Magang Anda masih berjalan (${pct(p)}%).<br>Lengkapi absensi dan logbook, lalu tunggu penilaian dari pembimbing.</div>`;
-  return head('Sertifikat','Magang Anda dinyatakan selesai. Unduhan dimulai otomatis.')+
+  if(p.Status!=='Selesai')return head('Sertifikat','Sertifikat terbit otomatis setelah magang dinyatakan selesai.')+`<div class="panel empty">Magang Anda masih berjalan (${pct(p)}%).<br>Lengkapi absensi dan logbook, lalu tunggu penilaian dari pembimbing.</div>`+judulPanel(p);
+  return head('Sertifikat','Magang Anda dinyatakan selesai.')+judulPanel(p)+
   `<iframe id="pvf" style="width:100%;height:520px;border:1px solid var(--line);border-radius:var(--r);background:#fff;margin-bottom:14px"></iframe>
   <button class="btn amber" onclick="dl('${p.ID}')">Unduh sertifikat (PDF)</button>`},
 
@@ -291,17 +299,19 @@ users(){
 set(){
   const f=(l,k,t='text',x='')=>`<label>${l}<input name="${k}" type="${t}" value="${esc(C[k])}" ${x}></label>`;
   const im=(l,k,h)=>`<label>${l}<input type="file" accept="image/*" onchange="upImg(this,'${k}')"><input type="hidden" name="${k}" value="${esc(C[k])}"><span class="s">${h}</span><span id="pv_${k}"></span></label>`;
-  setTimeout(()=>['logo','ttd','bg'].forEach(k=>showPv(k,C[k])),0);
+  setTimeout(()=>{['logo','ttd','bg'].forEach(k=>showPv(k,C[k]));initPicker()},0);
   return head('Pengaturan','Ubah identitas, tampilan, sertifikat, dan penilaian tanpa menyentuh kode.')+
   `<form id="sf" onsubmit="saveSet(event)">
   <div class="panel"><h3>Identitas dan tampilan</h3><p class="hint">Tampil di halaman login, menu samping, dan sertifikat.</p>
   <div class="two">${f('Nama perusahaan','org')}${f('Nama portal','portal')}${f('Kota (untuk tanggal sertifikat)','kota')}${f('Slogan halaman login','tagline')}</div>
   ${im('Logo perusahaan','logo','PNG transparan paling baik. Otomatis diperkecil.')}
   <div class="three">${f('Warna utama','cPrimary','color')}${f('Warna aksen','cAccent','color')}${f('Warna menu samping','cSide','color')}</div></div>
-  <div class="panel"><h3>Desain sertifikat</h3><p class="hint">Teks isi bisa memakai: {nama} {instansi} {jurusan} {divisi} {pembimbing} {mulai} {selesai} {predikat} {nilai} {no}</p>
+  <div class="panel"><h3>Desain sertifikat</h3><p class="hint">Klik kotak Judul, Kalimat pembuka, Teks isi, atau Teks judul tugas akhir, lalu klik data yang ingin disisipkan.</p>
   <div class="two"><label>Template<select name="certTpl">${[['klasik','Klasik (bingkai ganda)'],['modern','Modern (pita samping)'],['minimal','Minimal (serif)'],['kustom','Kustom (atur tata letak sendiri)']].map(([v,l])=>`<option value="${v}" ${C.certTpl===v?'selected':''}>${l}</option>`).join('')}</select></label>
   ${f('Judul','certTitle')}${f('Kalimat pembuka','certIntro')}<label>Tampilkan QR verifikasi<select name="certQR"><option value="1" ${C.certQR==='1'?'selected':''}>Ya</option><option value="0" ${C.certQR==='0'?'selected':''}>Tidak</option></select></label></div>
   <label>Teks isi<textarea name="certBody" rows="3">${esc(C.certBody)}</textarea></label>
+  ${f('Teks judul tugas akhir (kosongkan jika tidak dipakai)','certJudul')}
+  ${picker()}
   <div class="two">${f('Nama penandatangan','signName')}${f('Jabatan penandatangan','signTitle')}</div>
   ${im('Tanda tangan (gambar)','ttd','PNG transparan, tanda tangan di atas nama.')}
   ${im('Gambar latar penuh (opsional)','bg','Landscape A4, mis. 2480 x 1754 px. Jika diisi, menggantikan desain bawaan template.')}
@@ -385,6 +395,7 @@ async function openP(id){
   $('#dlg').innerHTML=`<h3>${id?'Ubah':'Tambah'} peserta</h3><form onsubmit="saveP(event)"><input type="hidden" name="ID" value="${esc(p.ID)}">
   <div class="two">${F('Nama lengkap','Nama',p.Nama,'text','required')}${F('Instansi / sekolah','Instansi',p.Instansi,'text','required')}${F('Jurusan','Jurusan',p.Jurusan)}${F('Email','Email',p.Email,'email')}${F('No. HP','HP',p.HP)}${F('Divisi','Divisi',p.Divisi,'text','required')}
   ${F('Tanggal mulai','Mulai',p.Mulai,'date','required')}${F('Tanggal selesai','Selesai',p.Selesai,'date','required')}</div>
+  ${F('Judul tugas akhir','JudulTA',p.JudulTA,'text','maxlength=200')}
   <label>Pembimbing<select name="Pembimbing" required><option value="">Pilih pembimbing</option>${M.map(m=>`<option ${m===p.Pembimbing?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
   ${id?'':F('Username login peserta','Username','','text','required placeholder="sandi awal sesuai Pengaturan"')}
   <div class="acts">${id?`<button type="button" class="btn red" onclick="delP('${id}')" style="margin-right:auto">Hapus</button>`:''}<button type="button" class="btn ghost" onclick="closeDlg()">Batal</button><button class="btn">Simpan</button></div></form>`;$('#dlg').showModal()}
@@ -398,7 +409,7 @@ async function openN(id){const p=D.P.find(x=>x.ID===id);let old={};
   <div class="acts"><button type="button" class="btn ghost" onclick="closeDlg()">Batal</button><button class="btn ghost" name="m" value="simpan">Simpan nilai</button><button class="btn amber" name="m" value="selesai">Simpan dan nyatakan selesai</button></div></form>`;$('#dlg').showModal()}
 async function saveN(e,id){e.preventDefault();const m=e.submitter.value,o=obj(e.target),Nilai={};
   Object.keys(o).filter(k=>k.startsWith('n_')).forEach(k=>Nilai[k.slice(2)]=o[k]);
-  if(m==='selesai'&&!confirm('Nyatakan magang selesai? Sertifikat akan terbit dan tidak bisa dibatalkan.'))return;
+  if(m==='selesai'&&!confirm((C.certJudul&&!D.P.find(x=>x.ID===id).JudulTA?'PERHATIAN: peserta belum mengisi judul tugas akhir.\n\n':'')+'Nyatakan magang selesai? Sertifikat akan terbit dan tidak bisa dibatalkan.'))return;
   try{await api('saveNilai',{id,data:{Nilai,Catatan:o.Catatan}});if(m==='selesai'){await api('selesaikan',{id});toast('Magang selesai, sertifikat terbit')}else toast('Nilai tersimpan');closeDlg();go('peserta')}catch(x){toast(x.message)}}
 
 /* ===== absen, logbook, sandi ===== */
@@ -435,6 +446,15 @@ async function tog(u){try{await api('toggleUser',{username:u});go('users')}catch
 async function resetP(u){if(!confirm('Reset sandi '+u+' ke sandi awal?'))return;try{toast('Sandi diatur ke: '+await api('resetPass',{username:u}))}catch(x){toast(x.message)}}
 
 /* ===== pengaturan (admin) ===== */
+/* pilihan data yang bisa disisipkan ke teks sertifikat (satu-satunya daftar) */
+const DATA=[['nama','Nama peserta'],['instansi','Instansi / sekolah'],['jurusan','Jurusan'],['divisi','Divisi'],['pembimbing','Pembimbing'],['judul','Judul tugas akhir'],['mulai','Tanggal mulai'],['selesai','Tanggal selesai'],['predikat','Predikat'],['nilai','Nilai akhir'],['no','Nomor sertifikat'],['terbit','Tanggal terbit'],['kota','Kota'],['org','Nama perusahaan']];
+const LINKED=['certTitle','certIntro','certBody','certJudul'];let PICK='certBody';
+const picker=()=>`<div class="ok2" style="margin:4px 0 14px"><b>Sisipkan data ke: <span id="pkto">Teks isi</span></b><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">${DATA.map(([k,l])=>`<button type="button" class="btn ghost sm" onclick="ins('${k}')">${l}</button>`).join('')}</div><p class="s">Contoh hasil (data tiruan):</p><div id="pkv" style="white-space:pre-wrap"></div></div>`;
+function initPicker(){PICK='certBody';const names={certTitle:'Judul',certIntro:'Kalimat pembuka',certBody:'Teks isi',certJudul:'Teks judul tugas akhir'};
+  LINKED.forEach(k=>{const e=$('#sf [name='+k+']');e.onfocus=()=>{PICK=k;$('#pkto').textContent=names[k]};e.oninput=pickPreview});pickPreview()}
+function ins(k){const e=$('#sf [name='+PICK+']');e.setRangeText('{'+k+'}',e.selectionStart,e.selectionEnd,'end');e.focus();pickPreview()}
+function pickPreview(){const cf={...C,...obj($('#sf'))},X=certTxt(sample(cf),cf),t=[X.title,X.intro,X.isi,X.judul].filter(Boolean).join('\n'),bad=t.match(/\{[^{}]*\}/g);
+  $('#pkv').textContent=t+(bad?'\n\nTidak dikenal (akan tercetak apa adanya): '+bad.join(' '):'')}
 /* nomor contoh untuk pratinjau, mengikuti format di Pengaturan */
 const sample=cf=>{const t=todayStr(),R=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
   return{...SAMPLE,NoSertifikat:String(cf.certNoFmt||'{seq}/SERT-PKL/{bln}/{thn}').replace(/\{seq\}/g,'001').replace(/\{bln\}/g,R[+t.slice(5,7)-1]).replace(/\{thn\}/g,t.slice(0,4))}};
@@ -454,15 +474,15 @@ async function prevCert(){
   try{const d=await mkCert(sample(cf),cf);$('#dlg').className='wide';$('#dlg').innerHTML=`<h3>Pratinjau sertifikat</h3><iframe src="${d.output('bloburl')}" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:10px"></iframe><div class="acts" style="margin-top:12px"><button class="btn" onclick="closeDlg()">Tutup</button></div>`;$('#dlg').showModal()}catch(x){toast(x.message)}}
 
 /* ===== editor tata letak sertifikat ===== */
-const SAMPLE={Nama:'Nama Peserta Contoh',Instansi:'Universitas Contoh',Jurusan:'Teknik Industri',Divisi:'Operasional',Pembimbing:'Pembimbing Contoh',Mulai:'2026-01-05',Selesai:'2026-04-05',NilaiAkhir:'88',TglSertifikat:todayStr()};
-const LBL={logo:'Logo',org:'Nama perusahaan',title:'Judul',no:'Nomor sertifikat',intro:'Kalimat pembuka',nama:'Nama peserta',instansi:'Instansi dan jurusan',isi:'Teks isi',kota:'Kota dan tanggal',ttd:'Gambar tanda tangan',garis:'Garis tanda tangan',signName:'Nama penandatangan',signTitle:'Jabatan penandatangan',qr:'QR verifikasi'};
-const DEFLAY=()=>({font:'helvetica',logo:{x:123.5,y:12,w:50,h:17},org:{x:148.5,y:42,s:12,a:'c',c:'#0f766e',b:1},title:{x:148.5,y:64,s:42,a:'c',c:'#10243a',b:1},no:{x:148.5,y:73,s:11,a:'c',c:'#64748b',b:0},intro:{x:148.5,y:90,s:13,a:'c',c:'#10243a',b:0},nama:{x:148.5,y:108,s:28,a:'c',c:'#0f766e',b:1},instansi:{x:148.5,y:119,s:12,a:'c',c:'#10243a',b:0},isi:{x:148.5,y:130,s:12,a:'c',c:'#10243a',b:0,w:215},kota:{x:148.5,y:150,s:11,a:'c',c:'#10243a',b:0},ttd:{x:126,y:153,w:45,h:20},garis:{x:113.5,y:176,w:70,c:'#10243a'},signName:{x:148.5,y:182,s:12,a:'c',c:'#10243a',b:1},signTitle:{x:148.5,y:187,s:10,a:'c',c:'#64748b',b:0},qr:{x:259,y:160,w:24}});
+const SAMPLE={Nama:'Nama Peserta Contoh',Instansi:'Universitas Contoh',Jurusan:'Teknik Industri',Divisi:'Operasional',Pembimbing:'Pembimbing Contoh',Mulai:'2026-01-05',Selesai:'2026-04-05',NilaiAkhir:'88',JudulTA:'Analisis Pengendalian Kualitas pada Proses Produksi',TglSertifikat:todayStr()};
+const LBL={logo:'Logo',org:'Nama perusahaan',title:'Judul',no:'Nomor sertifikat',intro:'Kalimat pembuka',nama:'Nama peserta',instansi:'Instansi dan jurusan',isi:'Teks isi',judul:'Judul tugas akhir',kota:'Kota dan tanggal',ttd:'Gambar tanda tangan',garis:'Garis tanda tangan',signName:'Nama penandatangan',signTitle:'Jabatan penandatangan',qr:'QR verifikasi'};
+const DEFLAY=()=>({font:'helvetica',logo:{x:123.5,y:12,w:50,h:17},org:{x:148.5,y:42,s:12,a:'c',c:'#0f766e',b:1},title:{x:148.5,y:64,s:42,a:'c',c:'#10243a',b:1},no:{x:148.5,y:73,s:11,a:'c',c:'#64748b',b:0},intro:{x:148.5,y:90,s:13,a:'c',c:'#10243a',b:0},nama:{x:148.5,y:108,s:28,a:'c',c:'#0f766e',b:1},instansi:{x:148.5,y:119,s:12,a:'c',c:'#10243a',b:0},isi:{x:148.5,y:130,s:12,a:'c',c:'#10243a',b:0,w:215},judul:{x:148.5,y:141.5,s:10,a:'c',c:'#10243a',b:1,w:215},kota:{x:148.5,y:153,s:11,a:'c',c:'#10243a',b:0},ttd:{x:126,y:153,w:45,h:20},garis:{x:113.5,y:176,w:70,c:'#10243a'},signName:{x:148.5,y:182,s:12,a:'c',c:'#10243a',b:1},signTitle:{x:148.5,y:187,s:10,a:'c',c:'#64748b',b:0},qr:{x:259,y:160,w:24}});
 const layoutOf=cf=>{const d=DEFLAY();try{const u=JSON.parse(cf.certLayout||'{}');if(u.font)d.font=u.font;Object.keys(d).forEach(k=>{if(k!=='font'&&u[k])Object.assign(d[k],u[k])})}catch(e){}return d};
 const isTxt=k=>!['logo','ttd','garis','qr'].includes(k);
 function certTxt(p,cf){
-  const v={nama:p.Nama,instansi:p.Instansi,jurusan:p.Jurusan,divisi:p.Divisi,pembimbing:p.Pembimbing,mulai:fmt(p.Mulai),selesai:fmt(p.Selesai),predikat:pred(+p.NilaiAkhir),nilai:p.NilaiAkhir,no:p.NoSertifikat};
+  const v={nama:p.Nama,instansi:p.Instansi,jurusan:p.Jurusan,divisi:p.Divisi,pembimbing:p.Pembimbing,mulai:fmt(p.Mulai),selesai:fmt(p.Selesai),predikat:pred(+p.NilaiAkhir),nilai:p.NilaiAkhir,no:p.NoSertifikat,judul:p.JudulTA||'',terbit:fmt(p.TglSertifikat),kota:cf.kota,org:cf.org};
   const fill=s=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m);
-  return{org:String(cf.org||'').toUpperCase(),title:cf.certTitle,no:'Nomor: '+p.NoSertifikat,intro:cf.certIntro,nama:p.Nama,instansi:`${p.Instansi}${p.Jurusan?' - '+p.Jurusan:''}`,isi:fill(cf.certBody),kota:`${cf.kota}, ${fmt(p.TglSertifikat)}`,signName:cf.signName,signTitle:cf.signTitle}}
+  return{org:String(cf.org||'').toUpperCase(),title:fill(cf.certTitle),no:'Nomor: '+p.NoSertifikat,intro:fill(cf.certIntro),judul:p.JudulTA?fill(cf.certJudul):'',nama:p.Nama,instansi:`${p.Instansi}${p.Jurusan?' - '+p.Jurusan:''}`,isi:fill(cf.certBody),kota:`${cf.kota}, ${fmt(p.TglSertifikat)}`,signName:cf.signName,signTitle:cf.signTitle}}
 let LAY=null,LSEL='nama',LIM={};const SC=2.1,MM=.3528,FAM={helvetica:'Helvetica,Arial,sans-serif',times:'"Times New Roman",Times,serif',courier:'"Courier New",monospace'};
 async function openLayout(){
   const cf={...C,...obj($('#sf'))};LAY=layoutOf(cf);LSEL='nama';
@@ -475,7 +495,7 @@ async function openLayout(){
 function layStyle(k){const e=LAY[k];
   if(k==='garis')return`left:${e.x*SC}px;top:${e.y*SC}px;width:${e.w*SC}px;height:0;border-top:2px solid ${e.c}`;
   if(!isTxt(k))return`left:${e.x*SC}px;top:${e.y*SC}px;width:${e.w*SC}px;height:${(k==='qr'?e.w:e.h)*SC}px`;
-  const fs=e.s*MM*SC,isi=k==='isi',lh=isi?1.5:1.2,top=e.y*SC-fs*(lh/2+.3465),
+  const fs=e.s*MM*SC,isi=k==='isi'||k==='judul',lh=isi?1.5:1.2,top=e.y*SC-fs*(lh/2+.3465),
   left=isi?(e.a==='c'?e.x-e.w/2:e.a==='r'?e.x-e.w:e.x)*SC:e.x*SC,
   geo=isi?`width:${e.w*SC}px;white-space:pre-wrap;`:`white-space:pre;transform:translateX(${e.a==='c'?'-50%':e.a==='r'?'-100%':'0'});`;
   return`left:${left}px;top:${top}px;${geo}line-height:${lh};font-size:${fs}px;font-weight:${e.b?700:400};color:${e.c};text-align:${{l:'left',c:'center',r:'right'}[e.a]};font-family:${FAM[LAY.font]||FAM.helvetica}`}
@@ -500,7 +520,7 @@ function layPanel(){const k=LSEL,e=LAY[k],t=isTxt(k);
   ${chk('on','Tampilkan elemen ini',e.on!==0)}
   <div class="two" style="margin-top:12px">${n('x','Posisi X (mm)')}${n('y','Posisi Y (mm)')}</div>
   ${t?`<div class="two">${n('s','Ukuran huruf (pt)',1,4,120)}<label>Rata<select onchange="layF('a',this.value)">${[['l','Kiri'],['c','Tengah'],['r','Kanan']].map(([v,l])=>`<option value="${v}" ${e.a===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
-  <div class="two"><label>Warna<input type="color" value="${e.c}" oninput="layF('c',this.value)"></label><div style="margin-top:26px">${chk('b','Tebal',e.b)}</div></div>${k==='isi'?n('w','Lebar blok teks (mm)',1,20,297):''}`
+  <div class="two"><label>Warna<input type="color" value="${e.c}" oninput="layF('c',this.value)"></label><div style="margin-top:26px">${chk('b','Tebal',e.b)}</div></div>${k==='isi'||k==='judul'?n('w','Lebar blok teks (mm)',1,20,297):''}`
   :k==='garis'?`<div class="two">${n('w','Panjang (mm)',1,5,297)}<label>Warna<input type="color" value="${e.c}" oninput="layF('c',this.value)"></label></div>`
   :k==='qr'?n('w','Ukuran (mm)',1,10,80):`<div class="two">${n('w','Lebar (mm)',1,5,200)}${n('h','Tinggi (mm)',1,5,200)}</div>`}
   <p class="s" style="margin:6px 0 12px">Titik X dan Y adalah ${t?'titik acuan teks (sesuai perataan)':'sudut kiri atas elemen'}.</p>
@@ -539,7 +559,7 @@ async function mkCert(p,cf){
       else if(k==='garis'){d.setDrawColor(...rgb(e.c));d.setLineWidth(.3);d.line(e.x,e.y,e.x+e.w,e.y)}
       else if(k==='qr'){if(cf.certQR==='1'&&p.NoSertifikat){qrDraw(e.x,e.y,e.w);d.setFont(fn,'normal');d.setFontSize(7);d.setTextColor(...M);d.text('Pindai untuk verifikasi',e.x+e.w/2,e.y+e.w+4,{align:'center'})}}
       else{d.setFont(fn,e.b?'bold':'normal');d.setFontSize(e.s);d.setTextColor(...rgb(e.c));
-        if(k==='isi'){let yy=e.y;String(X_.isi).split('\n').forEach(l=>d.splitTextToSize(l,e.w).forEach(t=>{d.text(t,e.x,yy,{align:AL[e.a]});yy+=e.s*.3528*1.5}))}
+        if(k==='isi'||k==='judul'){let yy=e.y;String(X_[k]).split('\n').forEach(l=>(l?d.splitTextToSize(l,e.w):[]).forEach(t=>{d.text(t,e.x,yy,{align:AL[e.a]});yy+=e.s*.3528*1.5}))}
         else d.text(String(X_[k]||''),e.x,e.y,{align:AL[e.a]})}});
     return d}
   if(bgOn)d.addImage(bg,'JPEG',0,0,W,Ht);
@@ -549,14 +569,15 @@ async function mkCert(p,cf){
   if(logo)mod?put(logo,8,14,36,30):put(logo,W/2,19,50,17,'c');
   const y0=mod?42:48;
   tx(X_.org,y0-4,12,'bold',P);
-  tx(cf.certTitle,y0+20,mod?38:42,'bold');
+  tx(X_.title,y0+20,mod?38:42,'bold');
   tx('Nomor: '+p.NoSertifikat,y0+30,11,'normal',M);
-  tx(cf.certIntro,y0+46,13);
+  tx(X_.intro,y0+46,13);
   tx(p.Nama,y0+64,28,'bold',P);
   d.setDrawColor(...A);d.setLineWidth(.8);mod?d.line(X,y0+69,X+110,y0+69):d.line(75,y0+69,W-75,y0+69);
   tx(`${p.Instansi}${p.Jurusan?' - '+p.Jurusan:''}`,y0+79,12);
   let yy=y0+90;String(X_.isi).split('\n').forEach(l=>d.splitTextToSize(l,mod?205:215).forEach(s=>{tx(s,yy,12);yy+=6.5}));
-  tx(`${cf.kota}, ${fmt(p.TglSertifikat)}`,Math.max(yy+8,150),11);
+  if(X_.judul){d.setFont(font,'bold');d.setFontSize(11);d.splitTextToSize(X_.judul,mod?205:215).forEach(s=>{tx(s,yy,11,'bold');yy+=5});yy-=2}
+  tx(`${cf.kota}, ${fmt(p.TglSertifikat)}`,Math.max(yy+(X_.judul?3:8),150),11);
   const sy=170,sx=mod?X+30:W/2;
   if(ttd)put(ttd,sx,sy-22,45,20,'c');
   d.setDrawColor(...I);d.setLineWidth(.3);d.line(sx-35,sy,sx+35,sy);
