@@ -308,7 +308,7 @@ set(){
   <input type="hidden" name="certLayout" value="${esc(C.certLayout)}">
   <div class="ok2" style="margin:4px 0 14px"><b>Pakai desain sendiri?</b><p class="s" style="margin:4px 0 10px">Unggah gambar latar di atas, lalu atur posisi nama peserta, logo, tanda tangan, QR, dan semua teks persis sesuai desain Anda. Template otomatis berubah menjadi Kustom.</p><button type="button" class="btn amber" onclick="openLayout()">Atur tata letak sertifikat</button></div>
   ${f('Format nomor sertifikat','certNoFmt')}<p class="s" style="margin:-6px 0 12px">Gunakan {seq} urutan, {bln} bulan romawi, {thn} tahun.</p>
-  <button type="button" class="btn ghost" onclick="prevCert()">Pratinjau sertifikat</button></div>
+  <button type="button" class="btn ghost" onclick="prevCert()">Pratinjau sertifikat</button> <button type="button" class="btn ghost" onclick="renumber()">Terapkan format ke sertifikat lama</button></div>
   <div class="panel"><h3>Pendaftaran magang</h3><p class="hint">Form pengajuan di halaman login. Email pemberitahuan dikirim otomatis dari akun Google pemilik script.</p>
   <div class="two"><label>Status pendaftaran<select name="bukaPendaftaran"><option value="1" ${C.bukaPendaftaran==='1'?'selected':''}>Dibuka</option><option value="0" ${C.bukaPendaftaran==='0'?'selected':''}>Ditutup</option></select></label>${f('Daftar divisi (pisahkan koma, boleh kosong)','divisiList')}</div>
   ${f('Teks pengantar di form','infoDaftar')}${f('Alamat portal (untuk tautan di email)','portalUrl')}</div>
@@ -435,6 +435,14 @@ async function tog(u){try{await api('toggleUser',{username:u});go('users')}catch
 async function resetP(u){if(!confirm('Reset sandi '+u+' ke sandi awal?'))return;try{toast('Sandi diatur ke: '+await api('resetPass',{username:u}))}catch(x){toast(x.message)}}
 
 /* ===== pengaturan (admin) ===== */
+/* nomor contoh untuk pratinjau, mengikuti format di Pengaturan */
+const sample=cf=>{const t=todayStr(),R=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+  return{...SAMPLE,NoSertifikat:String(cf.certNoFmt||'{seq}/SERT-PKL/{bln}/{thn}').replace(/\{seq\}/g,'001').replace(/\{bln\}/g,R[+t.slice(5,7)-1]).replace(/\{thn\}/g,t.slice(0,4))}};
+async function renumber(){
+  const fm=$('#sf [name=certNoFmt]').value.trim();
+  if(!fm.includes('{seq}'))return toast('Format harus memuat {seq}');
+  if(!confirm('Ubah nomor SEMUA sertifikat yang sudah terbit ke format:\n'+fm+'\n\nQR dan nomor pada sertifikat yang sudah dicetak tidak akan valid lagi, jadi harus diunduh ulang.'))return;
+  try{await api('saveConfig',{data:{certNoFmt:fm}});C.certNoFmt=fm;const n=await api('perbaruiNomor');D.P=await api('peserta');toast(n+' nomor sertifikat diperbarui')}catch(x){toast(x.message)}}
 async function showPv(k,id){const e=$('#pv_'+k);if(!e)return;if(!id){e.innerHTML='';return}
   try{e.innerHTML=`<img class="pv" src="${await asset(id)}" alt=""><span class="clr" onclick="clrImg('${k}')">Hapus gambar</span>`}catch(x){e.innerHTML=''}}
 async function upImg(inp,k){const f=inp.files[0];if(!f)return;toast('Mengunggah...');
@@ -443,10 +451,10 @@ function clrImg(k){document.querySelector(`#sf [name=${k}]`).value='';$('#pv_'+k
 async function saveSet(e){e.preventDefault();try{await api('saveConfig',{data:obj(e.target)});C=await api('config');await theme();toast('Pengaturan tersimpan')}catch(x){toast(x.message)}}
 async function prevCert(){
   const cf={...C,...obj($('#sf'))};
-  try{const d=await mkCert(SAMPLE,cf);$('#dlg').className='wide';$('#dlg').innerHTML=`<h3>Pratinjau sertifikat</h3><iframe src="${d.output('bloburl')}" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:10px"></iframe><div class="acts" style="margin-top:12px"><button class="btn" onclick="closeDlg()">Tutup</button></div>`;$('#dlg').showModal()}catch(x){toast(x.message)}}
+  try{const d=await mkCert(sample(cf),cf);$('#dlg').className='wide';$('#dlg').innerHTML=`<h3>Pratinjau sertifikat</h3><iframe src="${d.output('bloburl')}" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:10px"></iframe><div class="acts" style="margin-top:12px"><button class="btn" onclick="closeDlg()">Tutup</button></div>`;$('#dlg').showModal()}catch(x){toast(x.message)}}
 
 /* ===== editor tata letak sertifikat ===== */
-const SAMPLE={Nama:'Nama Peserta Contoh',Instansi:'Universitas Contoh',Jurusan:'Teknik Industri',Divisi:'Operasional',Pembimbing:'Pembimbing Contoh',Mulai:'2026-01-05',Selesai:'2026-04-05',NilaiAkhir:'88',NoSertifikat:'001/SERT-PKL/XI/2026',TglSertifikat:todayStr()};
+const SAMPLE={Nama:'Nama Peserta Contoh',Instansi:'Universitas Contoh',Jurusan:'Teknik Industri',Divisi:'Operasional',Pembimbing:'Pembimbing Contoh',Mulai:'2026-01-05',Selesai:'2026-04-05',NilaiAkhir:'88',TglSertifikat:todayStr()};
 const LBL={logo:'Logo',org:'Nama perusahaan',title:'Judul',no:'Nomor sertifikat',intro:'Kalimat pembuka',nama:'Nama peserta',instansi:'Instansi dan jurusan',isi:'Teks isi',kota:'Kota dan tanggal',ttd:'Gambar tanda tangan',garis:'Garis tanda tangan',signName:'Nama penandatangan',signTitle:'Jabatan penandatangan',qr:'QR verifikasi'};
 const DEFLAY=()=>({font:'helvetica',logo:{x:123.5,y:12,w:50,h:17},org:{x:148.5,y:42,s:12,a:'c',c:'#0f766e',b:1},title:{x:148.5,y:64,s:42,a:'c',c:'#10243a',b:1},no:{x:148.5,y:73,s:11,a:'c',c:'#64748b',b:0},intro:{x:148.5,y:90,s:13,a:'c',c:'#10243a',b:0},nama:{x:148.5,y:108,s:28,a:'c',c:'#0f766e',b:1},instansi:{x:148.5,y:119,s:12,a:'c',c:'#10243a',b:0},isi:{x:148.5,y:130,s:12,a:'c',c:'#10243a',b:0,w:215},kota:{x:148.5,y:150,s:11,a:'c',c:'#10243a',b:0},ttd:{x:126,y:153,w:45,h:20},garis:{x:113.5,y:176,w:70,c:'#10243a'},signName:{x:148.5,y:182,s:12,a:'c',c:'#10243a',b:1},signTitle:{x:148.5,y:187,s:10,a:'c',c:'#64748b',b:0},qr:{x:259,y:160,w:24}});
 const layoutOf=cf=>{const d=DEFLAY();try{const u=JSON.parse(cf.certLayout||'{}');if(u.font)d.font=u.font;Object.keys(d).forEach(k=>{if(k!=='font'&&u[k])Object.assign(d[k],u[k])})}catch(e){}return d};
@@ -475,7 +483,7 @@ function layInner(k,X){
   if(isTxt(k))return esc(X[k]);if(k==='garis')return'';
   if(k==='qr')return'<div style="width:100%;height:100%;background:repeating-conic-gradient(#10243a 0 25%,#fff 0 50%) 0 0/10px 10px;border:2px solid #10243a"></div>';
   return LIM[k]?`<img src="${LIM[k]}" style="width:100%;height:100%;object-fit:contain;pointer-events:none">`:`<div style="width:100%;height:100%;border:2px dashed #94a3b8;display:grid;place-items:center;font-size:11px;color:#64748b">${LBL[k]} (belum diunggah)</div>`}
-function layPaint(){const c=$('#lay'),X=certTxt(SAMPLE,LIM.cf);
+function layPaint(){const c=$('#lay'),X=certTxt(sample(LIM.cf),LIM.cf);
   c.style.cssText=`position:relative;width:${297*SC}px;height:${210*SC}px;background:#fff ${LIM.bg?`url(${LIM.bg}) center/100% 100%`:''};border:1px solid var(--line);overflow:hidden;touch-action:none;box-shadow:0 2px 12px #0002`;
   c.innerHTML=Object.keys(LAY).filter(k=>k!=='font'&&LAY[k].on!==0).map(k=>`<div class="le ${k===LSEL?'sel':''}" data-k="${k}" style="${layStyle(k)}">${layInner(k,X)}</div>`).join('');
   c.onpointerdown=layDown}
@@ -499,7 +507,7 @@ function layPanel(){const k=LSEL,e=LAY[k],t=isTxt(k);
   <label>Jenis huruf (semua teks)<select onchange="LAY.font=this.value;layPaint()">${[['helvetica','Sans-serif (Helvetica)'],['times','Serif (Times)'],['courier','Monospace (Courier)']].map(([v,l])=>`<option value="${v}" ${LAY.font===v?'selected':''}>${l}</option>`).join('')}</select></label>`}
 function layF(f,v,re){const e=LAY[LSEL];e[f]=(f==='a'||f==='c')?v:(+v||0);layPaint();if(re)layPanel()}
 function layReset(){if(!confirm('Kembalikan semua elemen ke posisi bawaan?'))return;LAY=DEFLAY();layPaint();layPanel()}
-async function layPrev(){const w=window.open('');try{const d=await mkCert(SAMPLE,{...LIM.cf,certTpl:'kustom',certLayout:JSON.stringify(LAY)});w.location=d.output('bloburl')}catch(x){w.close();toast(x.message)}}
+async function layPrev(){const w=window.open('');try{const d=await mkCert(sample(LIM.cf),{...LIM.cf,certTpl:'kustom',certLayout:JSON.stringify(LAY)});w.location=d.output('bloburl')}catch(x){w.close();toast(x.message)}}
 async function laySave(){try{const j=JSON.stringify(LAY);await api('saveConfig',{data:{certLayout:j,certTpl:'kustom'}});C.certLayout=j;C.certTpl='kustom';const f=$('#sf');f.certLayout.value=j;f.certTpl.value='kustom';closeDlg();toast('Tata letak tersimpan, template Kustom aktif')}catch(x){toast(x.message)}}
 
 /* ===== migrasi data ===== */
