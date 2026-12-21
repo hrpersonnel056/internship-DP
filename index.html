@@ -482,7 +482,7 @@ const isTxt=k=>!['logo','ttd','garis','qr'].includes(k);
 function certTxt(p,cf){
   const v={nama:p.Nama,instansi:p.Instansi,jurusan:p.Jurusan,divisi:p.Divisi,pembimbing:p.Pembimbing,mulai:fmt(p.Mulai),selesai:fmt(p.Selesai),predikat:pred(+p.NilaiAkhir),nilai:p.NilaiAkhir,no:p.NoSertifikat,judul:p.JudulTA||'',terbit:fmt(p.TglSertifikat),kota:cf.kota,org:cf.org};
   const fill=s=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m);
-  return{org:String(cf.org||'').toUpperCase(),title:fill(cf.certTitle),no:'Nomor: '+p.NoSertifikat,intro:fill(cf.certIntro),judul:p.JudulTA?fill(cf.certJudul):'',nama:p.Nama,instansi:`${p.Instansi}${p.Jurusan?' - '+p.Jurusan:''}`,isi:fill(cf.certBody),kota:`${cf.kota}, ${fmt(p.TglSertifikat)}`,signName:cf.signName,signTitle:cf.signTitle}}
+  return{org:String(cf.org||'').toUpperCase(),title:fill(cf.certTitle),no:'Nomor: '+p.NoSertifikat,intro:fill(cf.certIntro),judul:p.JudulTA&&![cf.certTitle,cf.certIntro,cf.certBody].join(' ').includes('{judul}')?fill(cf.certJudul):'',nama:p.Nama,instansi:`${p.Instansi}${p.Jurusan?' - '+p.Jurusan:''}`,isi:fill(cf.certBody),kota:`${cf.kota}, ${fmt(p.TglSertifikat)}`,signName:cf.signName,signTitle:cf.signTitle}}
 let LAY=null,LSEL='nama',LIM={};const SC=2.1,MM=.3528,FAM={helvetica:'Helvetica,Arial,sans-serif',times:'"Times New Roman",Times,serif',courier:'"Courier New",monospace'};
 async function openLayout(){
   const cf={...C,...obj($('#sf'))};LAY=layoutOf(cf);LSEL='nama';
@@ -553,14 +553,15 @@ async function mkCert(p,cf){
   if(T==='kustom'){
     const L=layoutOf(cf),fn=L.font||'helvetica',AL={l:'left',c:'center',r:'right'};
     if(bg)d.addImage(bg,'JPEG',0,0,W,Ht);
+    let bawah=0; // posisi baris kosong berikutnya setelah isi / judul
     Object.keys(L).forEach(k=>{const e=L[k];if(k==='font'||e.on===0)return;
       if(k==='logo'){if(logo)fit(logo,e.x,e.y,e.w,e.h)}
       else if(k==='ttd'){if(ttd)fit(ttd,e.x,e.y,e.w,e.h)}
       else if(k==='garis'){d.setDrawColor(...rgb(e.c));d.setLineWidth(.3);d.line(e.x,e.y,e.x+e.w,e.y)}
       else if(k==='qr'){if(cf.certQR==='1'&&p.NoSertifikat){qrDraw(e.x,e.y,e.w);d.setFont(fn,'normal');d.setFontSize(7);d.setTextColor(...M);d.text('Pindai untuk verifikasi',e.x+e.w/2,e.y+e.w+4,{align:'center'})}}
       else{d.setFont(fn,e.b?'bold':'normal');d.setFontSize(e.s);d.setTextColor(...rgb(e.c));
-        if(k==='isi'||k==='judul'){let yy=e.y;String(X_[k]).split('\n').forEach(l=>(l?d.splitTextToSize(l,e.w):[]).forEach(t=>{d.text(t,e.x,yy,{align:AL[e.a]});yy+=e.s*.3528*1.5}))}
-        else d.text(String(X_[k]||''),e.x,e.y,{align:AL[e.a]})}});
+        if(k==='isi'||k==='judul'){let yy=k==='judul'&&e.y>=L.isi.y?Math.max(e.y,bawah):e.y;String(X_[k]).split('\n').forEach(l=>(l?d.splitTextToSize(l,e.w):[]).forEach(t=>{d.text(t,e.x,yy,{align:AL[e.a]});yy+=e.s*.3528*1.5}));if(X_[k])bawah=Math.max(bawah,yy)}
+        else d.text(String(X_[k]||''),e.x,k==='kota'&&e.y>=L.isi.y?Math.max(e.y,bawah+1):e.y,{align:AL[e.a]})}});
     return d}
   if(bgOn)d.addImage(bg,'JPEG',0,0,W,Ht);
   else if(T==='klasik'){d.setFillColor(...P);d.rect(0,0,W,Ht,'F');d.setFillColor(255,255,255);d.rect(8,8,W-16,Ht-16,'F');d.setDrawColor(...A);d.setLineWidth(1.2);d.rect(14,14,W-28,Ht-28);d.setDrawColor(...P);d.setLineWidth(.3);d.rect(17,17,W-34,Ht-34)}
